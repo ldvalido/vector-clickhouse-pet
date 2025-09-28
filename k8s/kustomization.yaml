@@ -1,0 +1,72 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+metadata:
+  name: vector-clickhouse-pet
+  annotations:
+    config.kubernetes.io/local-config: "true"
+
+# Namespace for all resources
+namespace: vector-clickhouse
+
+# Resources in order of dependency
+resources:
+  # Namespace first
+  - namespace.yaml
+
+  # ClickHouse resources
+  - clickhouse-configmap.yaml
+  - clickhouse-pvc.yaml
+  - clickhouse-deployment.yaml
+  - clickhouse-service.yaml
+
+  # Vector resources (depends on ClickHouse)
+  - vector-configmap.yaml
+  - vector-pvc.yaml
+  - vector-serviceaccount.yaml
+  - vector-clusterrole.yaml
+  - vector-clusterrolebinding.yaml
+  - vector-deployment.yaml
+  - vector-service.yaml
+
+  # FastAPI resources (depends on Vector)
+  - fastapi-deployment.yaml
+  - fastapi-service.yaml
+  - fastapi-ingress.yaml
+
+# Common labels applied to all resources
+commonLabels:
+  app.kubernetes.io/name: vector-clickhouse-pet
+  app.kubernetes.io/version: "1.0.0"
+  app.kubernetes.io/component: logging-pipeline
+  app.kubernetes.io/part-of: vector-clickhouse-pet
+  app.kubernetes.io/managed-by: kustomize
+
+# Images to be used (can be overridden)
+images:
+  - name: fastapi-vector-clickhouse
+    newTag: latest
+  - name: clickhouse/clickhouse-server
+    newTag: 23.8-alpine
+  - name: timberio/vector
+    newTag: 0.34.0-alpine
+
+# Configuration patches
+patchesStrategicMerge:
+  # You can add patches here for environment-specific configurations
+
+# ConfigMap and Secret generators
+# configMapGenerator:
+#   - name: app-config
+#     literals:
+#       - ENVIRONMENT=kubernetes
+#       - APP_VERSION=1.0.0
+
+# Resource transformers
+replicas:
+  - name: clickhouse
+    count: 1
+  - name: vector
+    count: 1
+  - name: fastapi
+    count: 2
