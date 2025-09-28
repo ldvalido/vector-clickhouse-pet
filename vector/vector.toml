@@ -1,0 +1,91 @@
+[api]
+enabled = true
+address = "0.0.0.0:8686"
+playground = true
+
+[sources.fastapi_logs]
+type = "file"
+include = ["/var/log/app/*.log"]
+read_from = "beginning"
+
+[sources.fastapi_stdout]
+type = "docker_logs"
+docker_host = "unix:///var/run/docker.sock"
+include_labels = ["app=fastapi-vector-clickhouse"]
+
+[transforms.parse_json]
+type = "remap"
+inputs = ["fastapi_logs", "fastapi_stdout"]
+source = '''
+. = parse_json!(.message)
+.timestamp = now()
+.source_host = get_hostname!()
+'''
+
+[transforms.enrich_logs]
+type = "remap"
+inputs = ["parse_json"]
+source = '''
+.service = "fastapi-vector-clickhouse"
+.environment = get_env_var("ENVIRONMENT") ?? "development"
+.version = get_env_var("APP_VERSION") ?? "1.0.0"
+
+# Parse log level
+if exists(.level) {
+    .log_level = upcase(.level)
+} else {
+    .log_level = "INFO"
+}
+
+# Extract request information if available
+if exists(.request_id) {
+    .request = {
+        "id": .request_id,
+        "method": .method ?? null,
+        "url": .url ?? null,
+        "client_ip": .client_ip ?? null,
+        "status_code": .status_code ?? null,
+        "process_time": .process_time ?? null
+    }
+}
+
+# Extract user information if available
+if exists(.user_id) {
+    .user = {
+        "id": .user_id,
+        "username": .username ?? null,
+        "email": .email ?? null
+    }
+}
+
+# Extract error information if available
+if exists(.error) {
+    .error_info = {
+        "message": .error,
+        "type": .error_type ?? null
+    }
+}
+'''
+
+[sinks.clickhouse_logs]
+type = "clickhouse"
+inputs = ["enrich_logs"]
+endpoint = "http://clickhouse:8123"
+database = "logs_db"
+table = "application_logs"
+compression = "gzip"
+
+[sinks.clickhouse_logs.encoding]
+timestamp_format = "unix"
+
+# Healthcheck sink for monitoring
+[sinks.console_debug]
+type = "console"
+inputs = ["enrich_logs"]
+encoding.codec = "json"
+
+# Buffer configuration for better performance
+[sinks.clickhouse_logs.buffer]
+type = "disk"
+max_size = 268435488  # 256 MB
+when_full = "block"

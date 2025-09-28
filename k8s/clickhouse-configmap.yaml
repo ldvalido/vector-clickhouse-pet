@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickhouse-config
+  namespace: vector-clickhouse
+data:
+  init.sql: |
+    -- Create database
+    CREATE DATABASE IF NOT EXISTS logs_db;
+
+    -- Use the database
+    USE logs_db;
+
+    -- Create the main application logs table
+    CREATE TABLE IF NOT EXISTS application_logs (
+        timestamp DateTime64(3) CODEC(Delta, ZSTD),
+        service String CODEC(ZSTD),
+        environment String CODEC(ZSTD),
+        version String CODEC(ZSTD),
+        log_level String CODEC(ZSTD),
+        logger String CODEC(ZSTD),
+        message String CODEC(ZSTD),
+        source_host String CODEC(ZSTD),
+
+        -- Request related fields
+        request_id Nullable(String) CODEC(ZSTD),
+        request_method Nullable(String) CODEC(ZSTD),
+        request_url Nullable(String) CODEC(ZSTD),
+        request_client_ip Nullable(String) CODEC(ZSTD),
+        request_status_code Nullable(UInt16) CODEC(ZSTD),
+        request_process_time Nullable(Float64) CODEC(ZSTD),
+
+        -- User related fields
+        user_id Nullable(String) CODEC(ZSTD),
+        username Nullable(String) CODEC(ZSTD),
+        user_email Nullable(String) CODEC(ZSTD),
+
+        -- Error related fields
+        error_message Nullable(String) CODEC(ZSTD),
+        error_type Nullable(String) CODEC(ZSTD),
+
+        -- Additional context (JSON)
+        extra String DEFAULT '{}' CODEC(ZSTD)
+    ) ENGINE = MergeTree()
+    PARTITION BY toYYYYMM(timestamp)
+    ORDER BY (service, log_level, timestamp)
+    TTL timestamp + INTERVAL 30 DAY
+    SETTINGS index_granularity = 8192;

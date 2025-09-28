@@ -1,0 +1,7 @@
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.5.0
+structlog==23.2.0
+clickhouse-driver==0.2.6
+requests==2.31.0
+python-json-logger==2.0.7
